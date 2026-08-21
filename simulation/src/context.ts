@@ -1,11 +1,13 @@
 import {
   distance,
+  isDayStart,
   type EntityId,
   type Memory,
   type NeedKind,
   type NpcEntity,
   type WorldSnapshot,
 } from "@ai-civ/shared";
+import { isNightTick } from "./environment.js";
 import type { SimConfig } from "./config.js";
 import { rankMemoriesByRelevance } from "./memory-recorder.js";
 import type { DecisionContext, KnownEntityInfo, NearbyEntityInfo } from "./ports.js";
@@ -14,8 +16,9 @@ import type { DecisionContext, KnownEntityInfo, NearbyEntityInfo } from "./ports
  * Perception + context building.
  *
  * `observeEnvironment` is the NPC's senses: it upserts knowledge facts for
- * resource nodes within perception radius. It runs only at decision points
- * (never per tick) and is the one place interiority learns about the world.
+ * resource nodes and amenity locations within perception radius. It runs
+ * only at decision points (never per tick) and is the one place interiority
+ * learns about the world.
  *
  * `buildDecisionContext` is a pure bounded projection: providers never see
  * the whole world, only what this NPC can perceive or already knows.
@@ -30,10 +33,15 @@ export function observeEnvironment(
   cfg: SimConfig,
 ): void {
   for (const entity of Object.values(world.entities)) {
-    if (entity.kind !== "resource-node") continue;
-    if (entity.amountRemaining <= 0) continue;
     if (distance(npc.position, entity.position) > cfg.perceptionRadius) continue;
-    upsertFact(npc, entity.id, "provides", entity.resourceType, world.time.tick, cfg);
+    if (entity.kind === "resource-node" && entity.amountRemaining > 0 && FOOD_RESOURCE_TYPES.has(entity.resourceType)) {
+      upsertFact(npc, entity.id, "provides", entity.resourceType, world.time.tick, cfg);
+    }
+    if (entity.kind === "location") {
+      for (const amenity of entity.amenities) {
+        upsertFact(npc, entity.id, "offers", amenity, world.time.tick, cfg);
+      }
+    }
   }
 }
 
@@ -75,12 +83,13 @@ export function buildDecisionContext(
   nearby.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
 
   // Mental map: resolve known subjects against current world entities.
+  // Excludes stale NPC positions but keeps locations/nodes even if their
+  // resource is momentarily empty (it may regrow).
   const knownEntities: KnownEntityInfo[] = [];
   for (const fact of npc.knowledge) {
     if (knownEntities.length >= cfg.limits.maxKnownEntitiesInContext) break;
     const entity = world.entities[fact.subject];
-    if (!entity || entity.kind === "npc") continue; // NPCs move; stale positions mislead
-    if (entity.kind === "resource-node" && entity.amountRemaining <= 0) continue;
+    if (!entity || entity.kind === "npc") continue;
     knownEntities.push({
       id: entity.id,
       kind: entity.kind,
@@ -89,6 +98,7 @@ export function buildDecisionContext(
       ...(entity.kind === "resource-node"
         ? { resourceType: entity.resourceType, amountRemaining: entity.amountRemaining }
         : {}),
+      ...(entity.kind === "location" ? { amenities: [...entity.amenities] } : {}),
     });
   }
 
@@ -109,6 +119,7 @@ export function buildDecisionContext(
     tick: world.time.tick,
     day: Math.floor((Math.max(world.time.tick, 1) - 1) / world.time.ticksPerDay) + 1,
     ticksPerDay: world.time.ticksPerDay,
+    isNight: isNightTick(world.time.tick, world.time.ticksPerDay),
     boundsRadius: world.boundsRadius,
     self: npc,
     activeGoals: npc.goals.filter((g) => g.status === "active"),
@@ -154,4 +165,23 @@ export function findFoodTarget(ctx: DecisionContext): KnownEntityInfo | NearbyEn
 
 function isFoodNode(info: KnownEntityInfo): boolean {
   return info.kind === "resource-node" && info.resourceType !== undefined && FOOD_RESOURCE_TYPES.has(info.resourceType);
+}
+
+/**
+ * Nearest known location offering a "rest" amenity, or undefined if the NPC
+ * knows of none (it will rest wherever it stands).
+ */
+export function findRestTarget(ctx: DecisionContext): KnownEntityInfo | undefined {
+  let best: KnownEntityInfo | undefined;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const known of ctx.knownEntities) {
+    if (known.kind !== "location") continue;
+    if (!known.amenities?.includes("rest")) continue;
+    const d = Math.hypot(known.position.x - ctx.self.position.x, known.position.z - ctx.self.position.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = known;
+    }
+  }
+  return best;
 }

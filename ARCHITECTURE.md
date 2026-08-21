@@ -122,6 +122,77 @@ Key rules:
   projection (nearby entities ≤10, known entities ≤16, relevant memories ≤8,
   recent events ≤12). This keeps future LLM prompts bounded by construction.
 
+## Living Environment (P003)
+
+The world is no longer a static container. Time has texture and the
+environment pushes back.
+
+### Environmental time
+
+`simulation/src/environment.ts` derives everything from the tick — no wall
+clocks, no stored state, no drift: `periodOf` (night/morning/day/evening),
+`isNightTick`, `ticksUntilSunrise/Sunset`, and `describeEnvironment()`.
+Boundaries live in `SIM_CONFIG.dayCycle`: night [22..06), morning [06..11),
+day [11..18), evening [18..22). The tick convention from P001 is unchanged:
+Day N spans ticks `(N−1)×24+1 … N×24`; tick 0 is pre-first-day.
+
+### Rest capability & recovery
+
+Locations declare **amenities** (`LocationEntity.amenities`, e.g. `["rest"]`)
+— capabilities, not types; systems and providers key off strings, so future
+locations (markets, workshops) need no schema churn. NPCs perceive amenities
+into knowledge (`offers` facts) and prefer them when exhausted
+(`findRestTarget`). Resting inside a `rest` amenity radius multiplies relief
+by `SIM_CONFIG.restAmenityBonus`; sleeping rough recovers at base rate.
+A good sleep at a proper bed records an `"rested"` memory.
+
+### Resource lifecycle
+
+Resource nodes carry `amountRemaining` + optional `capacity`. Consumption
+goes through `consumeResource(node, amount)` — validates availability,
+clamps at zero, returns what was actually taken. Regeneration is configured
+per resource *type*: rate (`regrowthPerTick`), batching interval
+(`regrowthIntervalTicks`), ceiling (`capacity`). Types without a regrowth
+entry are finite (stone never grows back). Depleting a node emits a notable
+`resource-depleted` world event.
+
+### Day/night influence
+
+Night multiplies decay of energy (×1.6), safety (×2.5) and comfort (×1.8).
+Behaviorally, nightfall flips idle preferences to rest, postpones
+exploration goals ("too dark"), and marks the world with a daily
+`night-began` event. This is the environmental signal future scheduling
+systems (jobs, commutes, sleep schedules) will consume.
+
+### Simulation tick ordering (authoritative)
+
+```text
+1.  Advance time one tick                    (engine.advance)
+2.  Time boundary events                     day-began / night-began
+3.  Environment: resource regeneration       regrowResources (batched by interval)
+4.  Per NPC, in stable insertion order:
+    4a. Need decay                           traits + day/night multipliers
+    4b. Act on current plan                  movement; arrival consequences
+                                             (eat -> consume+memory+events;
+                                              socialize; rest relief; explore)
+    4c. Decide when due                      plan expired or staggered slot:
+        - goal maintenance                   complete/expire/generate/prioritize/prune
+        - memory retention                   bounded storage
+        - perception                         observeEnvironment -> knowledge
+        - context build                      bounded DecisionContext
+        - provider decision                  DecisionProvider port
+        - plan commit                        decision -> NpcPlan (+goal link)
+5.  Return new events                        AdvanceResult.newEvents
+```
+
+Ordering rules that must not change casually: decay precedes acting (needs
+reflect the tick's passage before choices are made); acting precedes
+deciding (plans finish or fail before new ones replace them); goal
+maintenance precedes perception/context so providers always see fresh
+priorities; persistence happens only on explicit `saveTo` outside the loop.
+
+
+
 ## Simulation Loop
 
 One call to `engine.advance(ticks)` executes `ticks` discrete steps. Each step:

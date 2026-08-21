@@ -34,6 +34,31 @@ export const SIM_CONFIG = {
     purpose: 0.55,
   } as Record<NeedKind, number>,
 
+  /**
+   * Day/night rhythm (P003). Hours are in tick units within a day
+   * (default 24 ticks = 24 hours). Periods: night [22..06), morning
+   * [06..11), day [11..18), evening [18..22) — matching the prompt's
+   * reference clock. Night multiplies the decay of the listed needs.
+   */
+  dayCycle: {
+    dayStartHour: 6,
+    morningEndHour: 11,
+    eveningStartHour: 18,
+    nightStartHour: 22,
+    nightRateMultipliers: { energy: 1.6, safety: 2.5, comfort: 1.8 } as Partial<Record<NeedKind, number>>,
+  },
+
+  /**
+   * Resource regrowth (P003). Rate is amount per tick of growth; growth is
+   * applied in batches every `regrowthIntervalTicks` (rate x interval) so
+   * slower resources can tick less often. Capped at each node's capacity.
+   */
+  regrowthPerTick: { food: 0.05 } as Record<string, number>,
+  regrowthIntervalTicks: 1,
+
+  /** Resting quality: multiplier on relief when resting at an amenity location. */
+  restAmenityBonus: 2.2,
+
   thresholds: {
     /** At/above this a need is urgent enough to generate a goal. */
     urgent: 60,

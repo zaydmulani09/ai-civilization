@@ -93,6 +93,7 @@ describe("decision context", () => {
       "activeGoals",
       "boundsRadius",
       "day",
+      "isNight",
       "knownEntities",
       "nearbyEntities",
       "needsByUrgency",

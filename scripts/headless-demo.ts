@@ -5,10 +5,10 @@
  * and verifies that the loaded world continues identically to the original.
  * Run with: npm run demo
  */
-import { dayOf } from "@ai-civ/shared";
+import { dayOf, hourOfDay } from "@ai-civ/shared";
 import { DeterministicDecisionProvider } from "@ai-civ/ai";
 import { JsonFileWorldRepository } from "@ai-civ/persistence";
-import { SimulationEngine } from "@ai-civ/simulation";
+import { SimulationEngine, periodOf } from "@ai-civ/simulation";
 
 const TICKS_PER_DAY = 24;
 const DAYS_TO_SIMULATE = 10;
@@ -25,6 +25,7 @@ const engine = SimulationEngine.createWorld({
 
 engine.spawnResourceNode({ name: "Berry Grove", position: { x: 6, y: 0, z: -4 }, amountRemaining: 200 });
 engine.spawnResourceNode({ name: "Old Orchard", position: { x: -12, y: 0, z: 9 }, amountRemaining: 160 });
+engine.spawnLocation({ name: "Hearth Camp", position: { x: 0, y: 0, z: 2 }, amenities: ["rest"] });
 
 for (const [name, x, z] of [
   ["Mira", 4, -2],
@@ -47,10 +48,15 @@ console.log(
   [
     "",
     `World        : ${world.name} (${world.id})`,
-    `Time         : day ${dayOf(world.time.tick, TICKS_PER_DAY)} (tick ${world.time.tick})`,
+    `Time         : day ${dayOf(world.time.tick, TICKS_PER_DAY)}, hour ${hourOfDay(Math.max(world.time.tick, 1), TICKS_PER_DAY)} (${periodOf(world.time.tick, TICKS_PER_DAY)})`,
     `Population   : ${npcs.length}`,
     `Events       : ${world.totalEventsEmitted} total`,
     `Performance  : ${DAYS_TO_SIMULATE * TICKS_PER_DAY} ticks in ${elapsedMs}ms`,
+    "",
+    "Resources:",
+    ...Object.values(world.entities)
+      .filter((e) => e.kind === "resource-node")
+      .map((n) => (n.kind === "resource-node" ? `  ${n.name.padEnd(14)} ${Math.round(n.amountRemaining)}/${n.capacity ?? "?"} ${n.resourceType}` : "")),
     "",
     "Inhabitants:",
     ...npcs.map((n) => {
@@ -58,7 +64,7 @@ console.log(
       const goal = n.goals.find((g) => g.status === "active");
       return (
         `  ${n.name.padEnd(6)} hunger ${String(Math.round(n.needs.hunger)).padStart(3)}` +
-        ` energy ${String(100 - Math.round(n.needs.energy)).padStart(3)}%` +
+        ` tiredness ${String(Math.round(n.needs.energy)).padStart(3)}` +
         ` memories ${n.memories.length}` +
         ` knowledge ${n.knowledge.length}` +
         ` goals ${n.goals.filter((g) => g.status === "completed").length} done` +
@@ -68,7 +74,7 @@ console.log(
     "",
     "Recent events:",
     ...engine
-      .getRecentEvents(5)
+      .getRecentEvents(6)
       .map((e) => `  [day ${dayOf(e.tick, TICKS_PER_DAY)}] ${e.description}`),
   ].join("\n"),
 );

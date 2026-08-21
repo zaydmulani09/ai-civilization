@@ -71,6 +71,8 @@ export interface KnownEntityInfo {
   position: { x: number; y: number; z: number };
   resourceType?: string;
   amountRemaining?: number;
+  /** For locations: amenities the NPC believes it offers ("rest", ...). */
+  amenities?: string[];
 }
 
 /**
@@ -81,6 +83,8 @@ export interface DecisionContext {
   tick: number;
   day: number;
   ticksPerDay: number;
+  /** True when this tick falls in the night window (see SIM_CONFIG.dayCycle). */
+  isNight: boolean;
   boundsRadius: number;
   /** The deciding NPC including full interiority (needs/goals/memories/knowledge). */
   self: Readonly<NpcEntity>;

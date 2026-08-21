@@ -22,33 +22,41 @@ This is the first of ~130 planned development prompts (`prompts/`).
 
 - Headless simulation engine: discrete ticks, seeded deterministic RNG,
   day/night time model, bounded event log
+- **Living environment**: four time periods (night/morning/day/evening) with
+  configurable boundaries; night raises energy/safety/comfort pressure and
+  shifts NPC behavior toward resting; resource nodes with capacity,
+  consumption and per-type regrowth (some resources finite); depletion and
+  dusk marked in the world's event history
 - **NPC interiority**: six needs (hunger, energy, safety, social, comfort,
   purpose) with trait-scaled decay; goals generated from urgency with
   priorities, completion and deduplication; persistent memories with
   importance-based retention; a knowledge ("mental map") system learned by
   perception — all serializable
 - A working consequence loop: hunger → food-seeking goal → travel to known
-  berry groves → eating relieves hunger and depletes the grove → memories +
-  world events; resting restores energy; lonely NPCs seek company
+  berry groves → eating relieves hunger and depletes the grove → regrowth
+  over days; exhaustion → rest goal → travel to the Hearth Camp amenity →
+  faster recovery + "rested" memory; loneliness → seeking company
 - Foundational contracts for worlds, entities (NPCs, locations, resources,
   items, organizations), events, and simulated time (schema v2 with v1 migration)
 - Persistence via atomic JSON world files (save/load round-trip verified)
 - Pluggable NPC decision port fed a bounded decision context, with a
   deterministic heuristic provider and a built-in no-AI fallback — the
   civilization runs with zero AI configured, at zero cost
-- Minimal Three.js browser client rendering live simulation state plus an NPC
-  debug panel (needs, current goal, current action)
-- 64 passing tests incl. twin-world determinism, causal-loop integration,
-  v1→v2 save migration
+- Three.js client reflecting the world: day/night lighting cycle, rest-state
+  NPC visuals, resource fill indicators, and a debug panel (time/period,
+  needs bars, goals, actions, resource levels)
+- 89 passing tests incl. twin-world determinism, causal-loop integration,
+  environmental rhythm, and v1→v2 save migration
 
 ### Planned (not yet built)
 
-- Richer needs consequences: sleeping places, shelter/safety threats, purpose via work
+- Weather/temperature layers on top of the environmental state abstraction
 - Personality depth beyond `socialDrive`/`appetite`
 - LLM-backed decision providers behind the existing port
 - "What happened while you were away" digest & world diffs
 - Procedural settlements and terrain; richer movement/pathing
-- Resource regrowth, inventory, economy on top of resource nodes
+- Inventory, economy and ownership on top of the resource system
+- Jobs, work schedules and daily routines built on the period signal
 - See `prompts/` roadmap notes as prompts land.
 
 ## Technology Stack

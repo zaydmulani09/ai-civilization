@@ -11,6 +11,7 @@ import {
   vec3,
   type Entity,
   type EntityId,
+  type LocationEntity,
   type NpcEntity,
   type ResourceNodeEntity,
   type WorldEvent,
@@ -212,6 +213,7 @@ export class SimulationEngine {
       tags: input.tags ?? [],
       resourceType: input.resourceType ?? "food",
       amountRemaining: input.amountRemaining ?? 120,
+      capacity: input.amountRemaining ?? 120,
     };
     this.world.entities[node.id] = node;
     appendEvent(
@@ -226,6 +228,40 @@ export class SimulationEngine {
       this.maxEventLogSize,
     );
     return node;
+  }
+
+  /** Spawns a named location. Amenities (e.g. "rest") unlock behaviors keyed off them. */
+  spawnLocation(input: {
+    name: string;
+    position: { x: number; y: number; z: number };
+    radius?: number;
+    amenities?: string[];
+    tags?: string[];
+  }): LocationEntity {
+    this.world.entityCounter += 1;
+    const location: LocationEntity = {
+      id: `loc-${this.world.entityCounter}`,
+      kind: "location",
+      name: input.name,
+      position: input.position,
+      createdAtTick: this.world.time.tick,
+      tags: input.tags ?? [],
+      radius: input.radius ?? 4,
+      amenities: input.amenities ?? [],
+    };
+    this.world.entities[location.id] = location;
+    appendEvent(
+      this.world,
+      {
+        tick: this.world.time.tick,
+        type: EventTypes.EntityCreated,
+        description: `${location.name} was founded at ${Math.round(location.position.x)},${Math.round(location.position.z)}.`,
+        subjectId: location.id,
+        importance: "notable",
+      },
+      this.maxEventLogSize,
+    );
+    return location;
   }
 
   /** Advances the simulation by `ticks` discrete steps. */

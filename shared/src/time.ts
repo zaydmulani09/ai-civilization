@@ -21,6 +21,15 @@ export function isDayStart(tick: number, ticksPerDay: number): boolean {
   return tick >= 1 && (tick - 1) % ticksPerDay === 0;
 }
 
+/**
+ * The hour of day (0..ticksPerDay) a tick falls in. Tick 1 begins at hour 0.
+ * With the default 24 ticks/day, one tick equals one hour.
+ */
+export function hourOfDay(tick: number, ticksPerDay: number): number {
+  if (tick < 1) return 0;
+  return (tick - 1) % ticksPerDay;
+}
+
 export function createTime(ticksPerDay = 24): SimulationTime {
   return { tick: 0, ticksPerDay };
 }

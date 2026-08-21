@@ -26,11 +26,13 @@ export type EventImportance = "trivial" | "minor" | "notable" | "major";
 /** Well-known event types. Open to extension via the string escape hatch above. */
 export const EventTypes = {
   DayBegan: "day-began",
+  NightBegan: "night-began",
   NpcSpawned: "npc-spawned",
   EntityCreated: "entity-created",
   NpcArrived: "npc-arrived",
   NpcAte: "npc-ate",
   NpcSocialized: "npc-socialized",
+  ResourceDepleted: "resource-depleted",
   WorldCreated: "world-created",
 } as const;
 

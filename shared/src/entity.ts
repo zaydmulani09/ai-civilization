@@ -64,10 +64,15 @@ export interface NpcEntity extends EntityBase {
   plan?: NpcPlan;
 }
 
-/** A named place NPCs can be, travel to, or belong to. */
+/**
+ * A named place NPCs can be, travel to, or belong to.
+ * `amenities` declare what the location offers ("rest", later "market",
+ * "shelter"...); systems and providers key off these strings.
+ */
 export interface LocationEntity extends EntityBase {
   kind: "location";
   radius: number;
+  amenities: string[];
 }
 
 /** A harvestable/extractable quantity of a resource in the world. */
@@ -75,6 +80,8 @@ export interface ResourceNodeEntity extends EntityBase {
   kind: "resource-node";
   resourceType: string;
   amountRemaining: number;
+  /** Regrowth ceiling. Optional for pre-P003 saves; treated as current amount when absent. */
+  capacity?: number;
 }
 
 /** A portable object. `heldBy` references an NPC or organization, if carried/owned. */

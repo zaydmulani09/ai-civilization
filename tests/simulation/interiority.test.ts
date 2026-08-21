@@ -28,7 +28,7 @@ describe("needs: initialization", () => {
 });
 
 describe("needs: decay over time", () => {
-  it("hunger rises, energy urgency rises while awake, all stay in bounds", () => {
+  it("hunger rises over time and all needs stay in bounds", () => {
     const engine = SimulationEngine.createWorld({
       name: "Decay",
       seed: 1,
@@ -37,11 +37,12 @@ describe("needs: decay over time", () => {
     engine.spawnNpc({ name: "Mira" });
     const start = { ...npcOf(engine).needs };
 
-    engine.advance(48); // two days of waking life
+    engine.advance(48); // two days of living
     const later = npcOf(engine);
     expect(later.needs.hunger).toBeGreaterThan(start.hunger);
-    expect(later.needs.energy).toBeGreaterThan(start.energy);
 
+    // Energy self-regulates now: NPCs rest when tired (P003), so urgency is
+    // bounded rather than monotonically rising. It must never escape 0..100.
     for (const key of Object.keys(later.needs) as (keyof typeof later.needs)[]) {
       expect(later.needs[key]).toBeGreaterThanOrEqual(0);
       expect(later.needs[key]).toBeLessThanOrEqual(100);

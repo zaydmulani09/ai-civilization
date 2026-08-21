@@ -1,6 +1,7 @@
 import { createRng, createRngState, type Goal } from "@ai-civ/shared";
 import {
   findFoodTarget,
+  findRestTarget,
   type DecisionContext,
   type DecisionProvider,
   type NpcDecision,
@@ -28,14 +29,19 @@ export class DeterministicDecisionProvider implements DecisionProvider {
     const topGoal = pickTopGoal(context.activeGoals);
 
     if (!topGoal) {
-      if (rng.next() < this.idleBias) {
-        return { action: "idle", purpose: "none", durationTicks: 6, reason: "content" };
+      // At night, sensible people stay put unless something urgent drives them.
+      if (context.isNight || rng.next() < this.idleBias) {
+        return { action: "idle", purpose: context.isNight ? "rest" : "none", durationTicks: 6, reason: context.isNight ? "night; settling in" : "content" };
       }
       return { action: "wander", purpose: "explore", durationTicks: Number.MAX_SAFE_INTEGER, reason: "curious" };
     }
 
     switch (topGoal.type) {
       case "explore":
+        // Night exploration invites trouble; postpone it.
+        if (context.isNight) {
+          return { action: "idle", purpose: "rest", durationTicks: 6, goalId: topGoal.id, reason: "too dark to explore" };
+        }
         return {
           action: "wander",
           purpose: "explore",
@@ -75,6 +81,25 @@ export class DeterministicDecisionProvider implements DecisionProvider {
         };
       }
       case "energy": {
+        // Prefer a proper bed/campfire when the mental map knows one.
+        const restSpot = findRestTarget(context);
+        if (restSpot) {
+          const alreadyThere =
+            Math.hypot(
+              restSpot.position.x - context.self.position.x,
+              restSpot.position.z - context.self.position.z,
+            ) < 2;
+          if (!alreadyThere) {
+            return {
+              action: "travel_to_entity",
+              purpose: "rest",
+              durationTicks: Number.MAX_SAFE_INTEGER,
+              targetEntityId: restSpot.id,
+              goalId,
+              reason: `exhausted; heading to ${restSpot.name} to sleep`,
+            };
+          }
+        }
         const ticks = Math.max(4, Math.ceil((context.self.needs.energy - 8) / 3));
         return { action: "idle", purpose: "rest", durationTicks: ticks, goalId, reason: "exhausted; resting" };
       }

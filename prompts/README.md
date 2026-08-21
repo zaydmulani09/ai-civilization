@@ -19,3 +19,4 @@ Rules:
 | --- | --- | --- |
 | 001 | [001-project-bootstrap.md](001-project-bootstrap.md) | done |
 | 002 | [002-npc-interiority.md](002-npc-interiority.md) | done |
+| 003 | [003-living-environment.md](003-living-environment.md) | done |

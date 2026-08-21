@@ -5,12 +5,15 @@ import {
   dayOf,
   distance,
   isDayStart,
+  type LocationEntity,
   type NpcEntity,
   type RngState,
   type Vec3,
   type WorldEvent,
   type WorldSnapshot,
 } from "@ai-civ/shared";
+import { isNightTick } from "./environment.js";
+import { consumeResource, regrowResources } from "./resources.js";
 import type { SimConfig } from "./config.js";
 import { buildDecisionContext, observeEnvironment } from "./context.js";
 import { appendEvent } from "./events.js";
@@ -63,12 +66,31 @@ export function runTick(ctx: TickContext): WorldEvent[] {
         ctx.maxEventLogSize,
       ),
     );
+  } else if (
+    isNightTick(world.time.tick, world.time.ticksPerDay) &&
+    !isNightTick(world.time.tick - 1, world.time.ticksPerDay)
+  ) {
+    // Nightfall transition — a meaningful daily rhythm marker, emitted once.
+    emitted.push(
+      appendEvent(
+        world,
+        {
+          tick: world.time.tick,
+          type: EventTypes.NightBegan,
+          description: "Night falls.",
+          importance: "minor",
+        },
+        ctx.maxEventLogSize,
+      ),
+    );
   }
+
+  regrowResources(world, ctx.config, world.time.tick);
 
   const rng = createRng(ctx.rngState);
   const npcs = Object.values(world.entities).filter((e): e is NpcEntity => e.kind === "npc");
   npcs.forEach((npc, index) => {
-    decayNeeds(npc, ctx.config);
+    decayNeeds(npc, ctx.config, isNightTick(world.time.tick, world.time.ticksPerDay));
     emitted.push(...actOnPlan(ctx, npc));
     decideIfDue(ctx, npc, index, rng);
   });
@@ -76,15 +98,20 @@ export function runTick(ctx: TickContext): WorldEvent[] {
   return emitted;
 }
 
-/** Need decay: rates come from config, scaled by this NPC's traits. */
-function decayNeeds(npc: NpcEntity, cfg: SimConfig): void {
+/** Need decay: rates come from config, scaled by traits and the day/night cycle. */
+export function decayNeeds(npc: NpcEntity, cfg: SimConfig, night: boolean): void {
   const n = npc.needs;
-  n.hunger = clampNeed(n.hunger + cfg.needRates.hunger * npc.traits.appetite);
-  n.energy = clampNeed(n.energy + cfg.needRates.energy);
-  n.safety = clampNeed(n.safety + cfg.needRates.safety);
-  n.social = clampNeed(n.social + cfg.needRates.social * npc.traits.socialDrive);
-  n.comfort = clampNeed(n.comfort + cfg.needRates.comfort);
-  n.purpose = clampNeed(n.purpose + cfg.needRates.purpose);
+  const scaled = (kind: keyof typeof cfg.needRates): number => {
+    const base = cfg.needRates[kind];
+    if (!night) return base;
+    return base * (cfg.dayCycle.nightRateMultipliers[kind] ?? 1);
+  };
+  n.hunger = clampNeed(n.hunger + scaled("hunger") * npc.traits.appetite);
+  n.energy = clampNeed(n.energy + scaled("energy"));
+  n.safety = clampNeed(n.safety + scaled("safety"));
+  n.social = clampNeed(n.social + scaled("social") * npc.traits.socialDrive);
+  n.comfort = clampNeed(n.comfort + scaled("comfort"));
+  n.purpose = clampNeed(n.purpose + scaled("purpose"));
 }
 
 /**
@@ -143,6 +170,20 @@ function retentionOf(cfg: SimConfig): RetentionConfig {
   return { maxMemories: cfg.limits.maxMemoriesPerNpc, vividImportance: cfg.limits.vividImportance };
 }
 
+/**
+ * Multiplier on rest relief when the position sits inside a location that
+ * offers a "rest" amenity. 1.0 in the wild.
+ */
+function restAmenityBonusAt(ctx: TickContext, position: Vec3): number {
+  for (const entity of Object.values(ctx.world.entities)) {
+    if (entity.kind !== "location") continue;
+    const loc = entity as LocationEntity;
+    if (!loc.amenities.includes("rest")) continue;
+    if (distance(position, loc.position) <= loc.radius) return ctx.config.restAmenityBonus;
+  }
+  return 1;
+}
+
 function applyDecision(
   npc: NpcEntity,
   decision: NpcDecision,
@@ -193,14 +234,42 @@ function actOnPlan(ctx: TickContext, npc: NpcEntity): WorldEvent[] {
   const tick = ctx.world.time.tick;
   const cfg = ctx.config;
 
-  // Resting: continuous effect while the idle plan is in force.
+  // Resting: continuous effect while the idle plan is in force. Resting at
+  // a location with a "rest" amenity (campfire, shelter) is far better.
   if (plan.action === "idle" && plan.purpose === "rest") {
-    npc.needs.energy = clampNeed(npc.needs.energy - cfg.rest.energyReliefPerTick);
-    npc.needs.comfort = clampNeed(npc.needs.comfort - cfg.rest.comfortReliefPerTick);
+    const bonus = restAmenityBonusAt(ctx, npc.position);
+    npc.needs.energy = clampNeed(npc.needs.energy - cfg.rest.energyReliefPerTick * bonus);
+    npc.needs.comfort = clampNeed(npc.needs.comfort - cfg.rest.comfortReliefPerTick * bonus);
     if (npc.needs.energy <= cfg.thresholds.satisfied) {
       completeGoal(npc, plan.goalId, tick);
+      if (bonus > 1) {
+        recordMemory(npc, {
+          tick,
+          type: "rested",
+          summary: `${npc.name} slept well at a safe place.`,
+          importance: 0.35,
+          relatedEntityIds: [],
+          position: npc.position,
+        }, retentionOf(cfg));
+      }
       plan.untilTick = tick - 1; // done resting; reconsider next decision point
     }
+    return [];
+  }
+
+  // Arrived at a rest destination: settle in and keep resting there.
+  if (plan.action === "travel_to_entity" && plan.purpose === "rest") {
+    const target = ctx.world.entities[plan.targetEntityId ?? ""];
+    if (target && target.kind === "location") {
+      const remainingTicks = Math.max(
+        4,
+        Math.ceil((npc.needs.energy - cfg.thresholds.satisfied) / (cfg.rest.energyReliefPerTick * restAmenityBonusAt(ctx, npc.position))),
+      );
+      npc.plan = { action: "idle", purpose: "rest", untilTick: tick + remainingTicks, goalId: plan.goalId };
+      return [];
+    }
+    // Destination vanished or was never a location; fall through to arrival handling.
+    npc.plan = { action: "idle", purpose: "rest", untilTick: tick + 4, goalId: plan.goalId };
     return [];
   }
 
@@ -283,7 +352,8 @@ function resolveArrival(
   // Eat at a food resource node.
   if (target.kind === "resource-node" && plan.purpose === "eat") {
     if (target.amountRemaining <= 0) return []; // someone got there first; re-decide soon
-    target.amountRemaining = Math.max(0, target.amountRemaining - cfg.eat.foodPerMeal);
+    const wasDepleted = target.amountRemaining <= cfg.eat.foodPerMeal;
+    consumeResource(target, cfg.eat.foodPerMeal);
     npc.needs.hunger = clampNeed(npc.needs.hunger - cfg.eat.hungerReliefPerMeal);
     completeGoal(npc, plan.goalId, tick);
     recordMemory(npc, {
@@ -294,7 +364,7 @@ function resolveArrival(
       relatedEntityIds: [target.id],
       position: npc.position,
     }, retentionOf(cfg));
-    return [
+    const events: WorldEvent[] = [
       appendEvent(
         ctx.world,
         {
@@ -304,11 +374,27 @@ function resolveArrival(
           subjectId: npc.id,
           relatedEntityIds: [target.id],
           importance: "minor",
-          data: { remaining: target.amountRemaining },
+          data: { remaining: Math.round(target.amountRemaining * 10) / 10 },
         },
         ctx.maxEventLogSize,
       ),
     ];
+    if (wasDepleted) {
+      events.push(
+        appendEvent(
+          ctx.world,
+          {
+            tick,
+            type: EventTypes.ResourceDepleted,
+            description: `${target.name} has been stripped bare.`,
+            subjectId: target.id,
+            importance: "notable",
+          },
+          ctx.maxEventLogSize,
+        ),
+      );
+    }
+    return events;
   }
 
   // Socialize with another NPC who is actually there.

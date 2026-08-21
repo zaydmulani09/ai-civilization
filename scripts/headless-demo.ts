@@ -23,6 +23,9 @@ const engine = SimulationEngine.createWorld({
   decisionProvider: new DeterministicDecisionProvider(),
 });
 
+engine.spawnResourceNode({ name: "Berry Grove", position: { x: 6, y: 0, z: -4 }, amountRemaining: 200 });
+engine.spawnResourceNode({ name: "Old Orchard", position: { x: -12, y: 0, z: 9 }, amountRemaining: 160 });
+
 for (const [name, x, z] of [
   ["Mira", 4, -2],
   ["Odo", -6, 3],
@@ -39,14 +42,29 @@ engine.advance(DAYS_TO_SIMULATE * TICKS_PER_DAY);
 const elapsedMs = Date.now() - startedAt;
 
 const world = engine.getWorldState();
+const npcs = Object.values(world.entities).filter((e) => e.kind === "npc");
 console.log(
   [
     "",
     `World        : ${world.name} (${world.id})`,
     `Time         : day ${dayOf(world.time.tick, TICKS_PER_DAY)} (tick ${world.time.tick})`,
-    `Population   : ${Object.values(world.entities).filter((e) => e.kind === "npc").length}`,
+    `Population   : ${npcs.length}`,
     `Events       : ${world.totalEventsEmitted} total`,
     `Performance  : ${DAYS_TO_SIMULATE * TICKS_PER_DAY} ticks in ${elapsedMs}ms`,
+    "",
+    "Inhabitants:",
+    ...npcs.map((n) => {
+      if (n.kind !== "npc") return "";
+      const goal = n.goals.find((g) => g.status === "active");
+      return (
+        `  ${n.name.padEnd(6)} hunger ${String(Math.round(n.needs.hunger)).padStart(3)}` +
+        ` energy ${String(100 - Math.round(n.needs.energy)).padStart(3)}%` +
+        ` memories ${n.memories.length}` +
+        ` knowledge ${n.knowledge.length}` +
+        ` goals ${n.goals.filter((g) => g.status === "completed").length} done` +
+        `${goal ? ` | now: ${goal.type === "explore" ? "explore" : `satisfy ${goal.target}`}` : ""}`
+      );
+    }),
     "",
     "Recent events:",
     ...engine

@@ -37,8 +37,17 @@
 - New behavior gets a test that fails without it. Tests must run headlessly:
   no renderer, network, or AI provider required.
 - Determinism is a feature. Any new randomness flows through the seeded RNG
-  (`shared/src/rng.ts`) and must be reflected in serializable state.
+  (`shared/src/rng.ts`) and must be reflected in serializable state. Note that
+  vitest does **not** typecheck — `npm run typecheck` is the only TS gate, so
+  never trust a green test run alone (P002 caught a Set<string>.has(obj) bug
+  this way).
+- All simulation tuning lives in `simulation/src/config.ts`. Magic numbers in
+  systems are defects; rates/weights/caps/thresholds go in config.
+- Internal NPC state changes (needs, goals, memories) are NOT world events.
+  The global event log is for meaningful episodes only — flooding it degrades
+  every consumer.
 - Avoid premature optimization; do avoid obviously quadratic per-tick work.
+  Bounded collections stay bounded: new per-NPC arrays need a cap + retention story.
 - Avoid adding dependencies. Each one needs justification in the PR/prompt
   notes; zero-dependency pure TypeScript is the default.
 
@@ -47,6 +56,9 @@
 - Never call an LLM inside the tick loop. Decisions arrive via
   `DecisionProvider`; long-running reasoning belongs outside the loop with
   plans committed on completion.
+- Providers see only the bounded `DecisionContext` — never the world snapshot.
+  If a provider needs more world knowledge, extend the context builder with a
+  bounded slice, not a raw reference.
 - Every provider needs a deterministic fallback path so civilization survives
   provider outages (see `ai/src/deterministic-provider.ts`).
 

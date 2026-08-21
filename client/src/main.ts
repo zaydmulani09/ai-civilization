@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { dayOf } from "@ai-civ/shared";
+import { NEED_KINDS, dayOf } from "@ai-civ/shared";
 import { DeterministicDecisionProvider } from "@ai-civ/ai";
 import { SimulationEngine } from "@ai-civ/simulation";
 
@@ -20,6 +20,16 @@ const engine = SimulationEngine.createWorld({
   decisionProvider: new DeterministicDecisionProvider(),
 });
 
+engine.spawnResourceNode({
+  name: "Berry Grove",
+  position: { x: 6, y: 0, z: -4 },
+  amountRemaining: 200,
+});
+engine.spawnResourceNode({
+  name: "Old Orchard",
+  position: { x: -12, y: 0, z: 9 },
+  amountRemaining: 160,
+});
 engine.spawnNpc({ name: "Mira", position: { x: 4, y: 0, z: -2 }, ageYears: 24 });
 engine.spawnNpc({ name: "Odo", position: { x: -6, y: 0, z: 3 }, ageYears: 31 });
 engine.spawnNpc({ name: "Sef", position: { x: 1, y: 0, z: 7 }, ageYears: 19 });
@@ -78,12 +88,37 @@ const hud = document.getElementById("hud") as HTMLDivElement;
 
 function updateHud(): void {
   const world = engine.getWorldState();
-  const population = Object.values(world.entities).filter((e) => e.kind === "npc").length;
+  const npcs = Object.values(world.entities).filter((e) => e.kind === "npc");
   const lastEvent = engine.getRecentEvents(1)[0];
-  hud.innerHTML =
-    `<strong>${world.name}</strong> — Day ${dayOf(world.time.tick, world.time.ticksPerDay)}, tick ${world.time.tick}<br>` +
-    `population ${population} · events ${world.totalEventsEmitted}<br>` +
-    `${lastEvent ? escapeHtml(lastEvent.description) : ""}`;
+  const day = dayOf(world.time.tick, world.time.ticksPerDay);
+
+  const lines = [
+    `<strong>${escapeHtml(world.name)}</strong> — Day ${day}, tick ${world.time.tick} · population ${npcs.length} · events ${world.totalEventsEmitted}`,
+    ...npcs.map((n) => {
+      if (n.kind !== "npc") return "";
+      const worst = NEED_KINDS.reduce((a, b) => (n.needs[b] > n.needs[a] ? b : a));
+      const goal = [...n.goals].filter((g) => g.status === "active").sort((x, y) => y.priority - x.priority)[0];
+      const goalText = goal
+        ? `${goal.type === "explore" ? "explore" : `satisfy ${goal.target}`} (${Math.round(goal.priority * 100)}%)`
+        : "—";
+      const action = n.plan
+        ? n.plan.action === "travel_to_entity"
+          ? `traveling to ${n.plan.purpose}`
+          : n.plan.action === "wander"
+            ? `wandering${n.plan.purpose !== "none" ? ` (${n.plan.purpose})` : ""}`
+            : `${n.plan.purpose === "rest" ? "resting" : "idling"}`
+        : "deciding…";
+      const bar = barFor(n.needs[worst]);
+      return `${escapeHtml(n.name)} · ${worst} ${bar} · ${goalText} · ${action}`;
+    }),
+    lastEvent ? escapeHtml(lastEvent.description) : "",
+  ];
+  hud.innerHTML = lines.filter(Boolean).join("<br>");
+}
+
+function barFor(value: number): string {
+  const filled = Math.round(Math.max(0, Math.min(100, value)) / 20);
+  return `[${"=".repeat(filled)}${"&nbsp;".repeat(5 - filled)}]`;
 }
 
 function escapeHtml(text: string): string {

@@ -48,13 +48,13 @@ describe("JsonFileWorldRepository", () => {
     const raw = JSON.parse(await readFile(join(dir, `${engine.id}.json`), "utf8")) as {
       schemaVersion: number;
     };
-    expect(raw.schemaVersion).toBe(1);
+    expect(raw.schemaVersion).toBe(2);
   });
 
   it("refuses path traversal in ids", async () => {
     const { repo } = await tempRepo();
     const evil = {
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
       id: "../../evil",
       name: "evil",
       seed: 0,

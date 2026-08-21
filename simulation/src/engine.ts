@@ -1,16 +1,22 @@
 import {
+  DEFAULT_TRAITS,
   EventTypes,
   WORLD_SCHEMA_VERSION,
   advanceOneTick,
+  clampNeed,
+  createRng,
   createRngState,
   deriveWorldId,
+  initialNeeds,
   vec3,
   type Entity,
   type EntityId,
   type NpcEntity,
+  type ResourceNodeEntity,
   type WorldEvent,
   type WorldSnapshot,
 } from "@ai-civ/shared";
+import { SIM_CONFIG } from "./config.js";
 import { appendEvent, getRecentEvents } from "./events.js";
 import type { DecisionProvider, WorldRepository } from "./ports.js";
 import { runTick } from "./systems.js";
@@ -35,7 +41,7 @@ export interface AdvanceResult {
  */
 const idleProvider: DecisionProvider = {
   id: "builtin-idle",
-  decide: () => ({ action: "idle", durationTicks: 8 }),
+  decide: () => ({ action: "idle", purpose: "none", durationTicks: 8, reason: "no provider configured" }),
 };
 
 const DEFAULT_MAX_EVENT_LOG = 200;
@@ -93,14 +99,19 @@ export class SimulationEngine {
     return engine;
   }
 
-  /** Adopts an existing snapshot (e.g. loaded from disk). Validates schema version. */
+  /**
+   * Adopts an existing snapshot (e.g. loaded from disk).
+   * Migrates older schema versions forward (v1 -> v2 adds NPC interiority
+   * defaults); rejects snapshots from newer, unknown versions.
+   */
   static fromSnapshot(snapshot: WorldSnapshot, options: SimulationEngineOptions = {}): SimulationEngine {
-    if (snapshot.schemaVersion !== WORLD_SCHEMA_VERSION) {
+    const migrated = migrateSnapshot(structuredClone(snapshot));
+    if ((migrated.schemaVersion as number) !== WORLD_SCHEMA_VERSION) {
       throw new Error(
-        `Unsupported world schema version ${snapshot.schemaVersion} (expected ${WORLD_SCHEMA_VERSION}).`,
+        `Unsupported world schema version ${migrated.schemaVersion} (expected ${WORLD_SCHEMA_VERSION}).`,
       );
     }
-    return new SimulationEngine(snapshot, options);
+    return new SimulationEngine(migrated, options);
   }
 
   get id(): string {
@@ -133,9 +144,24 @@ export class SimulationEngine {
     return getRecentEvents(this.world, count);
   }
 
-  /** Spawns an NPC and emits an event. Returns the created entity. */
+  /**
+   * Spawns an NPC with seeded interiority and emits an event.
+   *
+   * Initial needs and traits are drawn from the world's deterministic RNG
+   * stream, so identical seeds produce identical populations.
+   */
   spawnNpc(input: { name: string; position?: { x: number; y: number; z: number }; ageYears?: number; tags?: string[] }): NpcEntity {
     this.world.entityCounter += 1;
+    const rng = createRng(this.world.rngState);
+    const needs = initialNeeds();
+    for (const key of Object.keys(needs) as (keyof typeof needs)[]) {
+      needs[key] = 15 + Math.floor(rng.next() * 30); // 15..44: nobody starts desperate
+    }
+    const traits = {
+      socialDrive: 0.5 + rng.next(), // 0.5..1.5
+      appetite: 0.7 + rng.next() * 0.6, // 0.7..1.3
+    };
+
     const npc: NpcEntity = {
       id: `npc-${this.world.entityCounter}`,
       kind: "npc",
@@ -144,6 +170,13 @@ export class SimulationEngine {
       createdAtTick: this.world.time.tick,
       ageYears: input.ageYears ?? 20,
       tags: input.tags ?? [],
+      traits,
+      needs,
+      goals: [],
+      memories: [],
+      knowledge: [],
+      goalCounter: 0,
+      memoryCounter: 0,
     };
     this.world.entities[npc.id] = npc;
     appendEvent(
@@ -161,6 +194,40 @@ export class SimulationEngine {
     return npc;
   }
 
+  /** Spawns a harvestable resource node (e.g. a berry grove) and emits an event. */
+  spawnResourceNode(input: {
+    name: string;
+    position: { x: number; y: number; z: number };
+    resourceType?: string;
+    amountRemaining?: number;
+    tags?: string[];
+  }): ResourceNodeEntity {
+    this.world.entityCounter += 1;
+    const node: ResourceNodeEntity = {
+      id: `node-${this.world.entityCounter}`,
+      kind: "resource-node",
+      name: input.name,
+      position: input.position,
+      createdAtTick: this.world.time.tick,
+      tags: input.tags ?? [],
+      resourceType: input.resourceType ?? "food",
+      amountRemaining: input.amountRemaining ?? 120,
+    };
+    this.world.entities[node.id] = node;
+    appendEvent(
+      this.world,
+      {
+        tick: this.world.time.tick,
+        type: EventTypes.EntityCreated,
+        description: `${node.name} (${node.resourceType}) now exists at ${Math.round(node.position.x)},${Math.round(node.position.z)}.`,
+        subjectId: node.id,
+        importance: "notable",
+      },
+      this.maxEventLogSize,
+    );
+    return node;
+  }
+
   /** Advances the simulation by `ticks` discrete steps. */
   advance(ticks = 1): AdvanceResult {
     if (!Number.isInteger(ticks) || ticks < 1) {
@@ -175,6 +242,7 @@ export class SimulationEngine {
           rngState: this.world.rngState,
           decisionProvider: this.decisionProvider,
           maxEventLogSize: this.maxEventLogSize,
+          config: SIM_CONFIG,
         }),
       );
     }
@@ -195,4 +263,31 @@ export class SimulationEngine {
     const snapshot = await repository.load(id);
     return snapshot ? SimulationEngine.fromSnapshot(snapshot, options) : null;
   }
+}
+
+/**
+ * Schema migrations. Saves are sacred (constitution §3): old worlds must
+ * load into new code. Each step upgrades one version, in place, explicitly.
+ */
+type AnyVersionSnapshot = Omit<WorldSnapshot, "schemaVersion"> & { schemaVersion: number };
+
+function migrateSnapshot(snapshot: WorldSnapshot): WorldSnapshot {
+  const s = snapshot as AnyVersionSnapshot;
+  // v1 -> v2: NPCs gained interiority. Give every NPC calm defaults.
+  if (s.schemaVersion === 1) {
+    for (const entity of Object.values(snapshot.entities)) {
+      if (entity.kind !== "npc") continue;
+      const npc = entity as NpcEntity;
+      npc.traits = { ...DEFAULT_TRAITS };
+      npc.needs = initialNeeds();
+      npc.goals = [];
+      npc.memories = [];
+      npc.knowledge = [];
+      npc.goalCounter = 0;
+      npc.memoryCounter = 0;
+      npc.plan = undefined;
+    }
+    s.schemaVersion = WORLD_SCHEMA_VERSION;
+  }
+  return snapshot;
 }

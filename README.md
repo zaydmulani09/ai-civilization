@@ -22,21 +22,33 @@ This is the first of ~130 planned development prompts (`prompts/`).
 
 - Headless simulation engine: discrete ticks, seeded deterministic RNG,
   day/night time model, bounded event log
+- **NPC interiority**: six needs (hunger, energy, safety, social, comfort,
+  purpose) with trait-scaled decay; goals generated from urgency with
+  priorities, completion and deduplication; persistent memories with
+  importance-based retention; a knowledge ("mental map") system learned by
+  perception — all serializable
+- A working consequence loop: hunger → food-seeking goal → travel to known
+  berry groves → eating relieves hunger and depletes the grove → memories +
+  world events; resting restores energy; lonely NPCs seek company
 - Foundational contracts for worlds, entities (NPCs, locations, resources,
-  items, organizations), events, and simulated time
+  items, organizations), events, and simulated time (schema v2 with v1 migration)
 - Persistence via atomic JSON world files (save/load round-trip verified)
-- Pluggable NPC decision port with a deterministic heuristic provider and a
-  built-in no-AI fallback — civilization runs with zero AI configured
-- Minimal Three.js browser client rendering live simulation state
-- 32 passing tests incl. twin-world determinism and lifecycle integration
+- Pluggable NPC decision port fed a bounded decision context, with a
+  deterministic heuristic provider and a built-in no-AI fallback — the
+  civilization runs with zero AI configured, at zero cost
+- Minimal Three.js browser client rendering live simulation state plus an NPC
+  debug panel (needs, current goal, current action)
+- 64 passing tests incl. twin-world determinism, causal-loop integration,
+  v1→v2 save migration
 
 ### Planned (not yet built)
 
-- Needs, goals, memory, relationships, jobs, businesses, organizations
+- Richer needs consequences: sleeping places, shelter/safety threats, purpose via work
+- Personality depth beyond `socialDrive`/`appetite`
 - LLM-backed decision providers behind the existing port
 - "What happened while you were away" digest & world diffs
 - Procedural settlements and terrain; richer movement/pathing
-- Long-term persistence upgrades (event sourcing, autosave cadence)
+- Resource regrowth, inventory, economy on top of resource nodes
 - See `prompts/` roadmap notes as prompts land.
 
 ## Technology Stack

@@ -12,8 +12,12 @@ import type { SimulationTime } from "./time.js";
  * shipped between processes without friction.
  */
 export interface WorldSnapshot {
-  /** Bump on any breaking change to the shape of this contract. */
-  schemaVersion: 1;
+  /**
+   * Bump on any breaking change to the shape of this contract.
+   * v2: NPC interiority (traits, needs, goals, memories, knowledge) —
+   * v1 worlds are migrated on load (see SimulationEngine.fromSnapshot).
+   */
+  schemaVersion: 2;
   id: WorldId;
   name: string;
   seed: number;
@@ -32,7 +36,7 @@ export interface WorldSnapshot {
   rngState: RngState;
 }
 
-export const WORLD_SCHEMA_VERSION = 1 as const;
+export const WORLD_SCHEMA_VERSION = 2 as const;
 
 export interface CreateWorldOptions {
   name?: string;

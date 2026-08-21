@@ -29,6 +29,8 @@ export const EventTypes = {
   NpcSpawned: "npc-spawned",
   EntityCreated: "entity-created",
   NpcArrived: "npc-arrived",
+  NpcAte: "npc-ate",
+  NpcSocialized: "npc-socialized",
   WorldCreated: "world-created",
 } as const;
 

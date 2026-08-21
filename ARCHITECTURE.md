@@ -82,6 +82,46 @@ Design consequences:
 - **Determinism is testable**: two engines with equal seeds must produce
   byte-identical snapshots after identical advances (enforced in tests).
 
+## NPC Interiority (P002)
+
+Inhabitants are no longer positions with names. Every `NpcEntity` carries
+plain serializable interiority that survives save/load and determinism
+comparison:
+
+| Layer | Contract | Notes |
+| --- | --- | --- |
+| **Needs** | `Record<NeedKind, number>` (0 = satisfied, 100 = desperate): hunger, energy, safety, social, comfort, purpose | Decay every tick from central config (`simulation/src/config.ts`), scaled by traits |
+| **Traits** | `socialDrive`, `appetite` multipliers | Minimal by design; only traits that already change behavior |
+| **Goals** | `{type, target?, priority, status, timestamps}` bounded per NPC | Generated when needs cross the urgent threshold; deduped per target; reprioritized live; auto-complete on satisfaction; expire; history pruned |
+| **Memories** | `{tick, type, summary, importance, relatedEntityIds, position?}` capped (default 32) | Vivid memories (importance ≥ 0.75) survive pruning; ordinary memories fade oldest-first |
+| **Knowledge** | `{subject, predicate, object}` facts capped (default 64) | The mental map, learned by perception (`observeEnvironment`), may be stale |
+
+The causal loop this enables:
+
+```text
+World state → perception/knowledge → need decay → goal generation
+     ↑                                              ↓
+world/NPC change ← action ← decision ← provider reads context
+     ↓                                              ↓
+memory + event ← consequence (eat/rest/socialize/explore) ←
+```
+
+Demonstrated end-to-end in `tests/integration/interiority-loop.test.ts`:
+hunger rises → "satisfy hunger" goal → provider sends NPC to a known berry
+grove → arrival consumes food, relieves hunger → memory recorded, world event
+emitted, node depletes.
+
+Key rules:
+
+- **Internal ≠ global.** Need decay and goal bookkeeping stay internal; only
+  meaningful episodes (ate, socialized, day boundaries) enter the world event
+  log. Goal creation is recorded as a *memory*, not a world event.
+- **Bounded everything**: goals, memories, knowledge, nearby entities,
+  context slices all have configured caps; retention runs at decision points only.
+- **Providers never see the world**, only `buildDecisionContext()`'s bounded
+  projection (nearby entities ≤10, known entities ≤16, relevant memories ≤8,
+  recent events ≤12). This keeps future LLM prompts bounded by construction.
+
 ## Simulation Loop
 
 One call to `engine.advance(ticks)` executes `ticks` discrete steps. Each step:
@@ -127,30 +167,32 @@ The constitution forbids per-frame LLM calls. The layered design:
 ```text
 Fast deterministic simulation
           ↓
-NPC state  ──────────────► plan present? act deterministically
-          ↓ (plan expired / scheduled)
-Needs / goals / environment   (future prompts populate this context)
+NPC state (needs decay, traits scale rates)
+          ↓
+Goal maintenance at decision points (generate / reprioritize / complete)
           ↓
 Decision trigger (staggered across NPCs and ticks)
           ↓
+Bounded DecisionContext built (perception → knowledge, memories, events)
+          ↓
 AI reasoning when appropriate  ← DecisionProvider port
           ↓
-Plan / decision  (plain data on the NPC)
+Plan / decision  (plain data on the NPC, linked to a goal)
           ↓
-Deterministic action execution
+Deterministic action execution (movement; consequences on arrival)
           ↓
-World state change
+World state change (food consumed, social relief, energy restored)
           ↓
-Event / memory
+Memory / Event
 ```
 
 Properties, all demonstrated in tests today:
 
 - **Modular**: providers are classes behind one interface (`simulation/src/ports.ts`).
-- **Provider-independent**: swapping `heuristic-v1` for an LLM provider changes zero simulation code.
+- **Provider-independent**: swapping `heuristic-v2` for an LLM provider changes zero simulation code.
 - **Failure-tolerant**: with *no* provider injected, a built-in idle fallback keeps the civilization running indefinitely.
 - **Throttled**: decisions happen on plan expiry or staggered schedule slots — never per frame, never all at once.
-- **Observable**: every provider carries a stable `id`; decisions become plans that are visible in snapshots.
+- **Observable**: every provider carries a stable `id`; decisions carry a free-text `reason`; goals and plans are visible in snapshots.
 - *(future)* Async reasoning: long-running LLM calls will resolve outside the tick loop and commit plans when ready; the NPC keeps executing its previous plan meanwhile.
 
 ## Persistence

@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "shared" },
+    { "path": "simulation" },
+    { "path": "persistence" },
+    { "path": "ai" },
+    { "path": "client" }
+  ]
+}

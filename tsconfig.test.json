@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "forceConsistentCasingInFileNames": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+
+    "noEmit": true
+  },
+  "include": ["tests", "scripts"],
+  "paths": {
+    "@ai-civ/shared": ["./shared/src/index.ts"],
+    "@ai-civ/simulation": ["./simulation/src/index.ts"],
+    "@ai-civ/persistence": ["./persistence/src/index.ts"],
+    "@ai-civ/ai": ["./ai/src/index.ts"]
+  }
+}

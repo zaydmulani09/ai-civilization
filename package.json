@@ -1,0 +1,34 @@
+{
+  "name": "ai-civilization",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Persistent 3D AI civilization simulator. Leave the world alone. Come back later. Something happened.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zaydmulani09/ai-civilization.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "shared",
+    "simulation",
+    "persistence",
+    "ai",
+    "client"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --force && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "demo": "npm run build && node scripts/headless-demo.ts",
+    "dev": "npm run build && npm run dev -w client"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

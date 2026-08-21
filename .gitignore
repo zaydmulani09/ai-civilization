@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# Local world saves created by running the simulation
+.data/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Test / tooling artifacts
+coverage/
+.vite/
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db

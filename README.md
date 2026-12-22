@@ -4,17 +4,17 @@ A persistent 3D AI civilization simulator.
 
 > **Leave the world alone. Come back later. Something happened.**
 
-Autonomous simulated people — with lives, needs, and decisions — inhabit a
+Simulated people with needs and decisions of their own inhabit a
 world that keeps running whether or not anyone is watching. The 3D client is
 just your window into it; the simulation is the product.
 
-- [Project Constitution](PROJECT_CONSTITUTION.md) — vision, principles, non-goals
-- [Architecture](ARCHITECTURE.md) — system design, boundaries, diagrams
-- [Development Guide](DEVELOPMENT.md) — rules for contributors and coding agents
+- [Project Constitution](PROJECT_CONSTITUTION.md): vision, principles, non-goals
+- [Architecture](ARCHITECTURE.md): system design, boundaries, diagrams
+- [Development Guide](DEVELOPMENT.md): rules for contributors and coding agents
 
 ## Current Status
 
-**P001 (bootstrap) complete** — the foundation is laid: working simulation
+P001 (bootstrap) is complete: working simulation
 core, persistence, deterministic AI seam, minimal 3D viewer, full test suite.
 This is the first of ~130 planned development prompts (`prompts/`).
 
@@ -31,7 +31,7 @@ This is the first of ~130 planned development prompts (`prompts/`).
   purpose) with trait-scaled decay; goals generated from urgency with
   priorities, completion and deduplication; persistent memories with
   importance-based retention; a knowledge ("mental map") system learned by
-  perception — all serializable
+  perception (all serializable)
 - A working consequence loop: hunger → food-seeking goal → travel to known
   berry groves → eating relieves hunger and depletes the grove → regrowth
   over days; exhaustion → rest goal → travel to the Hearth Camp amenity →
@@ -40,7 +40,7 @@ This is the first of ~130 planned development prompts (`prompts/`).
   items, organizations), events, and simulated time (schema v2 with v1 migration)
 - Persistence via atomic JSON world files (save/load round-trip verified)
 - Pluggable NPC decision port fed a bounded decision context, with a
-  deterministic heuristic provider and a built-in no-AI fallback — the
+  deterministic heuristic provider and a built-in no-AI fallback. The
   civilization runs with zero AI configured, at zero cost
 - Three.js client reflecting the world: day/night lighting cycle, rest-state
   NPC visuals, resource fill indicators, and a debug panel (time/period,
